@@ -23,12 +23,15 @@ export async function verifyShopifyHmac(
   if (!hmacHeader || !secret) return false;
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(secret),
+    new Uint8Array(new TextEncoder().encode(secret)),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
   );
-  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, rawBody));
+  // Copy into a fresh ArrayBuffer-backed view so the type is Uint8Array<ArrayBuffer>,
+  // which crypto.subtle.sign accepts as BufferSource across TS versions.
+  const data = new Uint8Array(rawBody);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, data));
   let expected: Uint8Array;
   try {
     expected = base64ToBytes(hmacHeader);
