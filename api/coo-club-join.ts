@@ -42,8 +42,8 @@ export default async function handler(req: Request): Promise<Response> {
   const email = payload.email;
   if (!email) return new Response("No email; skipped", { status: 200 });
 
-  // Box ticked at sign-in => Shopify sets email marketing consent to subscribed.
-  const consent = payload.email_marketing_consent?.state === "subscribed";
+  // The webhook snapshot can lag the ticked box, so treat it only as a fallback.
+  const payloadConsent = payload.email_marketing_consent?.state === "subscribed";
 
   try {
     const shopify = shopifyConfigFromEnv(env);
@@ -53,6 +53,10 @@ export default async function handler(req: Request): Promise<Response> {
     // Idempotency: one code per member even if the event is redelivered.
     const existing = await getCooClubMeta(shopify, customerId);
     if (existing.code) return new Response("Already a member; skipped", { status: 200 });
+
+    // Source of truth for consent: the customer's current marketing state in
+    // Shopify. Fall back to the webhook payload if the query is unavailable.
+    const consent = existing.marketingState === "SUBSCRIBED" || payloadConsent;
 
     // Optional guest guard: skip a customer with no account (classic state).
     if ((env.COOCLUB_GUARD_STATE ?? "false") === "true") {

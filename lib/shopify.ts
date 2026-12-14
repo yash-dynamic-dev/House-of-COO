@@ -174,6 +174,7 @@ const GET_META = /* GraphQL */ `
   query GetCooClub($id: ID!) {
     customer(id: $id) {
       id
+      emailMarketingConsent { marketingState }
       code: metafield(namespace: "coo_club", key: "code") { value }
       discount: metafield(namespace: "coo_club", key: "discount_node_id") { value }
       status: metafield(namespace: "coo_club", key: "status") { value }
@@ -185,17 +186,28 @@ export interface CooClubMeta {
   code: string | null;
   discountNodeId: string | null;
   status: string | null;
+  // Current marketing-consent state read from Shopify (SUBSCRIBED when the
+  // sign-in box was ticked). More reliable than the webhook payload snapshot.
+  marketingState: string | null;
 }
 
 export async function getCooClubMeta(cfg: ShopifyConfig, customerId: string | number): Promise<CooClubMeta> {
   const data = await shopifyGraphQL<{
-    customer: { code: { value: string } | null; discount: { value: string } | null; status: { value: string } | null } | null;
+    customer:
+      | {
+          emailMarketingConsent: { marketingState: string } | null;
+          code: { value: string } | null;
+          discount: { value: string } | null;
+          status: { value: string } | null;
+        }
+      | null;
   }>(cfg, GET_META, { id: customerGid(customerId) });
   const c = data.customer;
   return {
     code: c?.code?.value ?? null,
     discountNodeId: c?.discount?.value ?? null,
     status: c?.status?.value ?? null,
+    marketingState: c?.emailMarketingConsent?.marketingState ?? null,
   };
 }
 

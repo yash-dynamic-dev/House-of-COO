@@ -90,4 +90,3 @@ npm run deploy             # vercel --prod
   Your Own Kit product discount. Never combines with shipping.
 - **Idempotency:** a member with a `coo_club.code` metafield is skipped, so a
   redelivered join event won't mint a second code.
-# House-of-COO
