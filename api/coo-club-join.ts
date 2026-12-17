@@ -17,7 +17,7 @@ import {
   shopifyConfigFromEnv,
 } from "../lib/shopify.js";
 import { codeSettingsFromEnv, codeWindow, generateCode } from "../lib/codes.js";
-import { klaviyoConfigFromEnv, subscribeConsent, trackIssued, upsertProfile } from "../lib/klaviyo.js";
+import { klaviyoConfigFromEnv, subscribeToList, trackIssued, upsertProfile } from "../lib/klaviyo.js";
 
 export const config = { runtime: "edge" };
 
@@ -84,13 +84,19 @@ export default async function handler(req: Request): Promise<Response> {
     // 3) Metafields = account display + the store the order handler reads.
     await setCodeMetafields(shopify, customerId, { code, discountNodeId, expiresDate, status: "active" });
 
-    // 4) Klaviyo profile with the code (always); consent only if ticked.
+    // 4) Klaviyo: profile (always) + Coo Club Members list (always) +
+    //    News and Offers list (only if checkbox was ticked).
     await upsertProfile(klaviyo, email, {
       coo_club_member: true,
       coo_club_code: code,
       coo_club_code_expires: expiresDate,
     });
-    if (consent) await subscribeConsent(klaviyo, email, "Coo Club sign-in");
+    if (klaviyo.listId) {
+      await subscribeToList(klaviyo, email, klaviyo.listId, "Coo Club sign-in");
+    }
+    if (consent && klaviyo.offersListId) {
+      await subscribeToList(klaviyo, email, klaviyo.offersListId, "Coo Club sign-in (opted in)");
+    }
     await trackIssued(klaviyo, email, code, expiresDate);
 
     return new Response(JSON.stringify({ ok: true, code, consent }), {

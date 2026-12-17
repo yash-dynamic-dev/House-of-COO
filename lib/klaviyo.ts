@@ -5,13 +5,19 @@
 export interface KlaviyoConfig {
   apiKey: string; // private key, pk_...
   revision: string; // API revision date, e.g. "2025-07-15"
-  listId?: string; // Coo Club Members / newsletter list for consent
+  listId?: string; // Coo Club Members list (every member goes here)
+  offersListId?: string; // News and Offers list (only checkbox-consented members)
 }
 
 export function klaviyoConfigFromEnv(env: Record<string, string | undefined>): KlaviyoConfig {
   const apiKey = env.KLAVIYO_API_KEY;
   if (!apiKey) throw new Error("KLAVIYO_API_KEY must be set");
-  return { apiKey, revision: env.KLAVIYO_REVISION ?? "2025-07-15", listId: env.KLAVIYO_LIST_ID };
+  return {
+    apiKey,
+    revision: env.KLAVIYO_REVISION ?? "2025-07-15",
+    listId: env.KLAVIYO_LIST_ID,
+    offersListId: env.KLAVIYO_OFFERS_LIST_ID,
+  };
 }
 
 function headers(cfg: KlaviyoConfig): HeadersInit {
@@ -50,10 +56,14 @@ export async function upsertProfile(
   throw new Error(`Klaviyo upsert ${res.status}: ${await res.text()}`);
 }
 
-// Record marketing consent on the list; Klaviyo stamps its own timestamp and the
-// custom_source gives the source (Section C). Call ONLY when the box was ticked.
-export async function subscribeConsent(cfg: KlaviyoConfig, email: string, source = "Coo Club sign-in"): Promise<void> {
-  if (!cfg.listId) throw new Error("KLAVIYO_LIST_ID must be set to record consent");
+// Subscribe a profile to a specific Klaviyo list.
+// When listId is omitted it falls back to the default cfg.listId.
+export async function subscribeToList(
+  cfg: KlaviyoConfig,
+  email: string,
+  listId: string,
+  source = "Coo Club sign-in",
+): Promise<void> {
   const body = JSON.stringify({
     data: {
       type: "profile-subscription-bulk-create-job",
@@ -68,11 +78,17 @@ export async function subscribeConsent(cfg: KlaviyoConfig, email: string, source
           ],
         },
       },
-      relationships: { list: { data: { type: "list", id: cfg.listId } } },
+      relationships: { list: { data: { type: "list", id: listId } } },
     },
   });
   const res = await kFetch(cfg, "/api/profile-subscription-bulk-create-jobs/", { method: "POST", body });
-  if (!res.ok) throw new Error(`Klaviyo subscribeConsent ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw new Error(`Klaviyo subscribeToList (${listId}) ${res.status}: ${await res.text()}`);
+}
+
+// Legacy wrapper — kept for backward compatibility.
+export async function subscribeConsent(cfg: KlaviyoConfig, email: string, source = "Coo Club sign-in"): Promise<void> {
+  if (!cfg.listId) throw new Error("KLAVIYO_LIST_ID must be set");
+  await subscribeToList(cfg, email, cfg.listId, source);
 }
 
 // A metric event so code issuance is visible in Klaviyo (Section G tracking).
