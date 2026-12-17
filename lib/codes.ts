@@ -26,11 +26,12 @@ export function codeSettingsFromEnv(env: Record<string, string | undefined>): Co
     expiryDays: Number(env.COOCLUB_EXPIRY_DAYS ?? "90"),
     collectionId,
     // Stacks AFTER Build Your Own Kit. If BYO is an automatic product discount,
-    // keep productDiscounts true. Never combine with shipping (spec: no shipping).
+    // keep productDiscounts true. shippingDiscounts lets the code combine with
+    // the automatic free-shipping discount for CooClub members.
     combinesWith: {
       orderDiscounts: (env.COOCLUB_COMBINE_ORDER ?? "false") === "true",
       productDiscounts: (env.COOCLUB_COMBINE_PRODUCT ?? "true") === "true",
-      shippingDiscounts: false,
+      shippingDiscounts: (env.COOCLUB_COMBINE_SHIPPING ?? "true") === "true",
     },
   };
 }
